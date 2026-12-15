@@ -1,9 +1,10 @@
+
 import { pool } from "../lib/db.js";
 const createOrderFromCart = async (req, res) => {
   const userId = req.user.user_id;
   const { shipping_address } = req.body;
 
-  if (!shipping_address || shipping_address.trim() === '') {
+  if (typeof shipping_address !== "string" || shipping_address.trim() === '') {
     return res.status(400).json({ message: 'َAddress is required!' });
   }
 
@@ -18,7 +19,8 @@ const createOrderFromCart = async (req, res) => {
        FROM cart_items ci
        JOIN carts c ON ci.cart_id = c.cart_id
        JOIN products p ON ci.product_id = p.product_id
-       WHERE c.user_id = ?`,
+       WHERE c.user_id = ?
+       FOR UPDATE`,
       [userId]
     );
 
@@ -34,7 +36,7 @@ const createOrderFromCart = async (req, res) => {
     const [orderResult] = await connection.execute(
       `INSERT INTO orders (user_id, total_amount, shipping_address, status) 
        VALUES (?, ?, ?, 'pending')`,
-      [userId, totalAmount, shipping_address]
+      [userId, totalAmount, shipping_address.trim()]
     );
 
     const orderId = orderResult.insertId;
@@ -42,12 +44,13 @@ const createOrderFromCart = async (req, res) => {
     const orderItemsValues = cartItems.map(item => [
       orderId,
       item.product_id,
+      item.name,
       item.quantity,
       item.price
     ]);
 
     await connection.query(
-      `INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) 
+      `INSERT INTO order_items (order_id, product_id, product_name, quantity, price_per_unit) 
        VALUES ?`,
       [orderItemsValues]
     );
@@ -85,7 +88,7 @@ const getUserOrders = async (req, res) => {
 
   try {
     const [orders] = await pool.execute(
-      `SELECT o.order_id, o.total_amount, o.shipping_address, o.status, o.created_at,
+      `SELECT o.order_id, o.total_amount, o.shipping_address, o.status, o.payment_status, o.created_at,
               (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS items_count
        FROM orders o
        WHERE o.user_id = ?
@@ -115,7 +118,7 @@ const getOrderById = async (req, res) => {
 
   try {
     const [orders] = await pool.execute(
-      `SELECT order_id, user_id, total_amount, shipping_address, status, created_at
+      `SELECT order_id, user_id, total_amount, shipping_address, status, payment_status, created_at
        FROM orders
        WHERE order_id = ?`,
       [orderId]
@@ -132,9 +135,8 @@ const getOrderById = async (req, res) => {
     }
 
     const [items] = await pool.execute(
-      `SELECT oi.product_id, oi.quantity, oi.price_per_unit, p.name, p.image_url
+      `SELECT oi.product_id, oi.product_name, oi.quantity, oi.price_per_unit
        FROM order_items oi
-       JOIN products p ON oi.product_id = p.product_id
        WHERE oi.order_id = ?`,
       [orderId]
     );
@@ -158,7 +160,7 @@ const getOrderById = async (req, res) => {
 const getAllOrders = async (req, res) => {
   try {
     const [orders] = await pool.execute(
-      `SELECT o.order_id, o.total_amount, o.shipping_address, o.status, o.created_at,
+      `SELECT o.order_id, o.total_amount, o.shipping_address, o.status, o.payment_status, o.created_at,
               u.user_id, u.full_name, u.email
        FROM orders o
        JOIN users u ON o.user_id = u.user_id
@@ -207,4 +209,3 @@ const updateOrderStatus = async (req, res) => {
 };
 
 export { createOrderFromCart, getUserOrders, getOrderById, getAllOrders, updateOrderStatus };
-
