@@ -1,9 +1,3 @@
--- this is the result of combining payment.sql and soFar.sql dont run this
--- unless you want to drop your existing db and get a new one
--- just use payment.sql to update your db
--- it is recommended to drop and get the new full version
--- Karia.
-
 # =========================================================
 # SHOPTEMPLE DATABASE
 # =========================================================
@@ -209,11 +203,12 @@ CREATE TABLE wishlist (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-# =========================================================
-# ORDERS
-# All monetary amounts are stored as whole Rial (IRR).
-# payment_status is separate from order fulfillment status.
-# =========================================================
+
+-- =========================================================
+-- ORDERS
+-- All monetary amounts are stored as whole Rial (IRR).
+-- payment_status is separate from order fulfillment status.
+-- =========================================================
 
 CREATE TABLE orders (
   order_id INT NOT NULL AUTO_INCREMENT,
@@ -236,10 +231,12 @@ CREATE TABLE orders (
   ) NOT NULL DEFAULT 'unpaid',
 
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ON UPDATE CURRENT_TIMESTAMP,
 
   PRIMARY KEY (order_id),
 
-  INDEX fk_orders_users_idx (user_id),
+  INDEX idx_orders_user (user_id),
 
   CONSTRAINT fk_orders_users
     FOREIGN KEY (user_id)
@@ -248,20 +245,26 @@ CREATE TABLE orders (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-# =========================================================
-# ORDER ITEMS
-# Price per unit is stored as whole Rial (IRR).
-# =========================================================
+
+-- =========================================================
+-- ORDER ITEMS
+-- Product name and price are snapshots from purchase time.
+-- Price per unit is stored as whole Rial (IRR).
+-- =========================================================
 
 CREATE TABLE order_items (
   order_id INT NOT NULL,
   product_id INT NOT NULL,
+  product_name VARCHAR(255) NOT NULL,
   quantity INT UNSIGNED NOT NULL,
   price_per_unit BIGINT UNSIGNED NOT NULL,
 
   PRIMARY KEY (order_id, product_id),
 
-  INDEX fk_order_items_products_idx (product_id),
+  INDEX idx_order_items_product (product_id),
+
+  CONSTRAINT chk_order_items_quantity
+    CHECK (quantity > 0),
 
   CONSTRAINT fk_order_items_orders
     FOREIGN KEY (order_id)
@@ -276,17 +279,17 @@ CREATE TABLE order_items (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-# =========================================================
-# PAYMENTS
-# Each order can have multiple payment attempts.
-# All payment amounts are stored as whole Rial (IRR).
-# =========================================================
+
+-- =========================================================
+-- PAYMENTS
+-- Each order can have multiple payment attempts.
+-- All payment amounts are stored as whole Rial (IRR).
+-- =========================================================
 
 CREATE TABLE payments (
   payment_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 
   order_id INT NOT NULL,
-  user_id INT NOT NULL,
 
   amount BIGINT UNSIGNED NOT NULL,
   currency CHAR(3) NOT NULL DEFAULT 'IRR',
@@ -306,6 +309,7 @@ CREATE TABLE payments (
   ) NOT NULL DEFAULT 'pending',
 
   failure_reason VARCHAR(255) NULL,
+  raw_response JSON NULL,
 
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at TIMESTAMP NULL DEFAULT NULL,
@@ -313,21 +317,15 @@ CREATE TABLE payments (
 
   PRIMARY KEY (payment_id),
 
-  UNIQUE KEY unique_payment_authority (authority),
+  UNIQUE KEY unique_gateway_authority (gateway, authority),
+  UNIQUE KEY unique_gateway_ref_id (gateway, ref_id),
 
-  INDEX idx_payment_order (order_id),
-  INDEX idx_payment_user (user_id),
-  INDEX idx_payment_status (status),
+  INDEX idx_payments_order (order_id),
+  INDEX idx_payments_status (status),
 
   CONSTRAINT fk_payments_orders
     FOREIGN KEY (order_id)
     REFERENCES orders (order_id)
-    ON DELETE RESTRICT
-    ON UPDATE CASCADE,
-
-  CONSTRAINT fk_payments_users
-    FOREIGN KEY (user_id)
-    REFERENCES users (user_id)
     ON DELETE RESTRICT
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -538,9 +536,10 @@ CREATE TABLE wishlist (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-# =========================================================
-# ORDERS
-# =========================================================
+
+-- =========================================================
+-- ORDERS
+-- =========================================================
 
 CREATE TABLE orders (
   order_id INT NOT NULL AUTO_INCREMENT,
@@ -563,10 +562,12 @@ CREATE TABLE orders (
   ) NOT NULL DEFAULT 'unpaid',
 
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ON UPDATE CURRENT_TIMESTAMP,
 
   PRIMARY KEY (order_id),
 
-  INDEX fk_orders_users_idx (user_id),
+  INDEX idx_orders_user (user_id),
 
   CONSTRAINT fk_orders_users
     FOREIGN KEY (user_id)
@@ -575,19 +576,24 @@ CREATE TABLE orders (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-# =========================================================
-# ORDER ITEMS
-# =========================================================
+
+-- =========================================================
+-- ORDER ITEMS
+-- =========================================================
 
 CREATE TABLE order_items (
   order_id INT NOT NULL,
   product_id INT NOT NULL,
+  product_name VARCHAR(255) NOT NULL,
   quantity INT UNSIGNED NOT NULL,
   price_per_unit BIGINT UNSIGNED NOT NULL,
 
   PRIMARY KEY (order_id, product_id),
 
-  INDEX fk_order_items_products_idx (product_id),
+  INDEX idx_order_items_product (product_id),
+
+  CONSTRAINT chk_order_items_quantity
+    CHECK (quantity > 0),
 
   CONSTRAINT fk_order_items_orders
     FOREIGN KEY (order_id)
@@ -602,15 +608,15 @@ CREATE TABLE order_items (
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-# =========================================================
-# PAYMENTS
-# =========================================================
+
+-- =========================================================
+-- PAYMENTS
+-- =========================================================
 
 CREATE TABLE payments (
   payment_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 
   order_id INT NOT NULL,
-  user_id INT NOT NULL,
 
   amount BIGINT UNSIGNED NOT NULL,
   currency CHAR(3) NOT NULL DEFAULT 'IRR',
@@ -630,6 +636,7 @@ CREATE TABLE payments (
   ) NOT NULL DEFAULT 'pending',
 
   failure_reason VARCHAR(255) NULL,
+  raw_response JSON NULL,
 
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at TIMESTAMP NULL DEFAULT NULL,
@@ -637,21 +644,15 @@ CREATE TABLE payments (
 
   PRIMARY KEY (payment_id),
 
-  UNIQUE KEY unique_payment_authority (authority),
+  UNIQUE KEY unique_gateway_authority (gateway, authority),
+  UNIQUE KEY unique_gateway_ref_id (gateway, ref_id),
 
-  INDEX idx_payment_order (order_id),
-  INDEX idx_payment_user (user_id),
-  INDEX idx_payment_status (status),
+  INDEX idx_payments_order (order_id),
+  INDEX idx_payments_status (status),
 
   CONSTRAINT fk_payments_orders
     FOREIGN KEY (order_id)
     REFERENCES orders (order_id)
-    ON DELETE RESTRICT
-    ON UPDATE CASCADE,
-
-  CONSTRAINT fk_payments_users
-    FOREIGN KEY (user_id)
-    REFERENCES users (user_id)
     ON DELETE RESTRICT
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

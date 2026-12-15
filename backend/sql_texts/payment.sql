@@ -3,9 +3,14 @@
 -- SHOPTEMPLE: MIGRATE EXISTING DATABASE TO PAYMENT SYSTEM
 -- Run once on each existing database.
 -- Assumes existing monetary values are already in IRR.
+-- MySQL 8.0.16+
 -- =====================================================
 
--- 1. Add payment status to existing orders
+
+-- =====================================================
+-- 1. UPDATE ORDERS
+-- =====================================================
+
 ALTER TABLE orders
 ADD COLUMN payment_status ENUM(
     'unpaid',
@@ -13,9 +18,15 @@ ADD COLUMN payment_status ENUM(
     'refunded'
 ) NOT NULL DEFAULT 'unpaid';
 
+ALTER TABLE orders
+ADD COLUMN updated_at TIMESTAMP NOT NULL
+DEFAULT CURRENT_TIMESTAMP
+ON UPDATE CURRENT_TIMESTAMP;
 
--- 2. Convert existing monetary values to whole Rial
--- Explicit rounding avoids relying on implicit type conversion.
+
+-- =====================================================
+-- 2. CONVERT MONETARY VALUES TO WHOLE RIAL
+-- =====================================================
 
 UPDATE products
 SET price = ROUND(price);
@@ -27,8 +38,6 @@ UPDATE order_items
 SET price_per_unit = ROUND(price_per_unit);
 
 
--- 3. Change monetary columns to integer Rial
-
 ALTER TABLE products
 MODIFY price BIGINT UNSIGNED NOT NULL;
 
@@ -39,13 +48,36 @@ ALTER TABLE order_items
 MODIFY price_per_unit BIGINT UNSIGNED NOT NULL;
 
 
--- 4. Create payments table
+-- =====================================================
+-- 3. UPDATE ORDER ITEMS
+-- Preserve existing product names as purchase snapshots.
+-- =====================================================
+
+ALTER TABLE order_items
+ADD COLUMN product_name VARCHAR(255) NULL;
+
+UPDATE order_items oi
+JOIN products p
+    ON oi.product_id = p.product_id
+SET oi.product_name = p.name;
+
+ALTER TABLE order_items
+MODIFY product_name VARCHAR(255) NOT NULL;
+
+ALTER TABLE order_items
+ADD CONSTRAINT chk_order_items_quantity
+CHECK (quantity > 0);
+
+
+-- =====================================================
+-- 4. CREATE PAYMENTS TABLE
+-- Each order can have multiple payment attempts.
+-- =====================================================
 
 CREATE TABLE payments (
     payment_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 
     order_id INT NOT NULL,
-    user_id INT NOT NULL,
 
     amount BIGINT UNSIGNED NOT NULL,
     currency CHAR(3) NOT NULL DEFAULT 'IRR',
@@ -65,6 +97,7 @@ CREATE TABLE payments (
     ) NOT NULL DEFAULT 'pending',
 
     failure_reason VARCHAR(255) NULL,
+    raw_response JSON NULL,
 
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     paid_at TIMESTAMP NULL DEFAULT NULL,
@@ -72,21 +105,15 @@ CREATE TABLE payments (
 
     PRIMARY KEY (payment_id),
 
-    UNIQUE KEY uq_payments_authority (authority),
+    UNIQUE KEY uq_payments_authority (gateway, authority),
+    UNIQUE KEY uq_payments_ref_id (gateway, ref_id),
 
-    INDEX idx_payment_order (order_id),
-    INDEX idx_payment_user (user_id),
-    INDEX idx_payment_status (status),
+    INDEX idx_payments_order (order_id),
+    INDEX idx_payments_status (status),
 
     CONSTRAINT fk_payments_orders
         FOREIGN KEY (order_id)
         REFERENCES orders(order_id)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
-
-    CONSTRAINT fk_payments_users
-        FOREIGN KEY (user_id)
-        REFERENCES users(user_id)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 

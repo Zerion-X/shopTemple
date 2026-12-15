@@ -1,7 +1,7 @@
 import express from "express";
 import Joi from "joi";
 import { auth } from "../middleware/auth.js";
-import isAdmin from "../middleware/admin.js"
+import isAdmin from "../middleware/admin.js";
 import arcjetProtect from "../middleware/arcjet.js";
 import upload from "../middleware/upload.js";
 import { uploadToCloudinary } from "../lib/cloudinaryUpload.js";
