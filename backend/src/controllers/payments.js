@@ -1,79 +1,101 @@
 import { pool } from "../lib/db.js";
 
-const findOrderById = async (orderId) => {
-    const [orders] = await pool.execute(
-        `SELECT * FROM orders WHERE order_id = ?`,
-        [orderId]
-    );
+const PAYMENT_TTL_MINUTES = 30;
+const MIN_AMOUNT_IRR = 1000;
 
-    return orders[0] || null;
-};
+const PAYABLE_ORDER_STATUSES = ["pending"];
 
-const getPaymentbyOrderId = async (orderId) => {
-    const [payments] = await pool.execute(
-        `SELECT * FROM payments
-         WHERE order_id = ?
-         ORDER BY created_at DESC, payment_id DESC
-         LIMIT 1`,
-        [orderId]
-    );
-
-    return payments[0] || null;
-};
-
-const createPayment = async (orderId, amount) => {
-    const [result] = await pool.execute(
-        `INSERT INTO payments (order_id, amount, gateway) VALUES (?, ?, ?)`,
-        [orderId, amount, "zarinpal"]
-    );
-
-    return result.insertId;
-};
-
-const initiatePayment = async (req, res) => {
-    const order_id = Number(req.params.order_id);
-    if (!Number.isInteger(order_id) || order_id <= 0) {
+export const initiatePayment = async (req, res) => {
+    const orderId = Number(req.params.order_id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
         return res.status(400).json({ message: "Invalid order id!" });
     }
 
-    const order = await findOrderById(order_id);
-    if (order === null) {
-        return res.status(404).json({ message: "Order not found!" });
-    }
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+پ
+        const [orders] = await conn.execute(
+            `SELECT order_id, user_id, status, payment_status, total_amount
+             FROM orders
+             WHERE order_id = ?
+             FOR UPDATE`,
+            [orderId]
+        );
+        const order = orders[0];
 
-    if (Number(order.user_id) !== Number(req.user.user_id)) {
-        return res.status(403).json({ message: "You are not allowed to pay for this order!" });
-    }
+        if (!order || Number(order.user_id) !== Number(req.user.user_id)) {
+            await conn.rollback();
+            return res.status(404).json({ message: "Order not found!" });
+        }
 
-    if (order.payment_status === "paid") {
-        return res.status(400).json({ message: "Order has already been paid!" });
-    }
+        if (order.payment_status === "paid") {
+            await conn.rollback();
+            return res.status(400).json({ message: "Order has already been paid!" });
+        }
 
-    if (order.status === "cancelled") {
-        return res.status(400).json({ message: "Cancelled orders cannot be paid!" });
-    }
+        if (order.payment_status === "refunded") {
+            await conn.rollback();
+            return res.status(400).json({ message: "This order has already been refunded!" });
+        }
 
-    const amount = order.total_amount;
-    const payment = await getPaymentbyOrderId(order_id);
+        if (!PAYABLE_ORDER_STATUSES.includes(order.status)) {
+            await conn.rollback();
+            return res.status(400).json({ message: "This order cannot be paid!" });
+        }
 
-    if (payment !== null && payment.status === "pending") {
-        return res.status(409).json({ //for now
-            message: "There is already a pending payment attempt for this order!"
+        const amount = Number(order.total_amount);
+        if (!Number.isSafeInteger(amount) || amount < MIN_AMOUNT_IRR) {
+            await conn.rollback();
+            return res.status(400).json({ message: "Invalid order amount!" });
+        }
+
+        await conn.execute(
+            `UPDATE payments
+             SET status = 'expired'
+             WHERE order_id = ?
+               AND status = 'pending'
+               AND expires_at IS NOT NULL
+               AND expires_at <= NOW()`,
+            [orderId]
+        );
+
+        const [pending] = await conn.execute(
+            `SELECT payment_id
+             FROM payments
+             WHERE order_id = ? AND status = 'pending'
+             LIMIT 1`,
+            [orderId]
+        );
+
+        if (pending.length > 0) {
+            await conn.rollback();
+            return res.status(409).json({
+                message: "There is already a pending payment attempt for this order!"
+            });
+        }
+
+        const [result] = await conn.execute(
+            `INSERT INTO payments (order_id, amount, gateway, expires_at)
+             VALUES (?, ?, 'zarinpal', DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
+            [orderId, amount, PAYMENT_TTL_MINUTES]
+        );
+
+        await conn.commit();
+
+        return res.status(201).json({
+            message: "Payment attempt created successfully!",
+            payment_id: result.insertId
         });
+    } catch (err) {
+        try {
+            await conn.rollback();
+        } catch (rollbackErr) {
+            console.error("Rollback failed:", rollbackErr);
+        }
+        console.error("initiatePayment error:", err);
+        return res.status(500).json({ message: "Internal server error!" });
+    } finally {
+        conn.release();
     }
-
-    if (payment !== null && payment.status === "refunded") {
-        return res.status(400).json({
-            message: "This order has already been refunded!"
-        });
-    }
-
-    const payment_id = await createPayment(order_id, amount);
-
-    return res.status(201).json({
-        message: "Payment attempt created successfully!",
-        payment_id
-    });
 };
-
-export default initiatePayment;

@@ -111,6 +111,8 @@ CREATE TABLE payments (
     INDEX idx_payments_order (order_id),
     INDEX idx_payments_status (status),
 
+    CONSTRAINT chk_payments_amount CHECK (amount > 0),
+
     CONSTRAINT fk_payments_orders
         FOREIGN KEY (order_id)
         REFERENCES orders(order_id)

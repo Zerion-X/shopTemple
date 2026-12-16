@@ -11,12 +11,15 @@ const checkoutSchema = Joi.object({
     shipping_address: Joi.string().trim().min(5).max(500).required()
 });
 
-router.post("/", arcjetProtect, auth, async (req, res, next) => {
-    const { error } = checkoutSchema.validate(req.body);
+const validateCheckout = (req, res, next) => {
+    const { error, value } = checkoutSchema.validate(req.body);
+    if (error) {
+        return res.status(400).json({ message: error.details[0].message });
+    }
+    req.body = value;
+    next();
+};
 
-    if (error) return res.status(400).json({ message: error.details[0].message });
-
-    return createOrderFromCart(req, res);
-});
+router.post("/", arcjetProtect, auth, validateCheckout, createOrderFromCart);
 
 export default router;
