@@ -1,0 +1,58 @@
+const API_TIMEOUT_MS = 15000;
+
+const isSandbox = () => process.env.ZARINPAL_SANDBOX === "true";
+const apiBase = () =>
+    isSandbox() ? "https://sandbox.zarinpal.com" : "https://payment.zarinpal.com";
+
+export class ZarinpalError extends Error {
+    constructor(message, { code = null, raw = null } = {}) {
+        super(message);
+        this.name = "ZarinpalError";
+        this.code = code;
+        this.raw = raw;
+    }
+}
+
+export const getPaymentUrl = (authority) =>
+    `${apiBase()}/pg/StartPay/${authority}`;
+
+export const requestPayment = async ({ amount, callbackUrl, description }) => {
+    const merchantId = process.env.ZARINPAL_MERCHANT_ID;
+    if (!merchantId) {
+        throw new ZarinpalError("ZARINPAL_MERCHANT_ID is not set");
+    }
+
+    let json;
+    try {
+        const response = await fetch(`${apiBase()}/pg/v4/payment/request.json`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json"
+            },
+            body: JSON.stringify({
+                merchant_id: merchantId,
+                currency: "IRR",
+                amount,
+                callback_url: callbackUrl,
+                description
+            }),
+            signal: AbortSignal.timeout(API_TIMEOUT_MS)
+        });
+        json = await response.json();
+    } catch (err) {
+        throw new ZarinpalError("Could not reach Zarinpal", {
+            raw: { error: err.message }
+        });
+    }
+
+    const data = json?.data;
+    if (data && data.code === 100 && data.authority) {
+        return { authority: data.authority, raw: json };
+    }
+
+    throw new ZarinpalError(
+        json?.errors?.message || data?.message || "Zarinpal request failed",
+        { code: json?.errors?.code ?? data?.code ?? null, raw: json }
+    );
+};
