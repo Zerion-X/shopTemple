@@ -1,20 +1,20 @@
 import { pool } from "../lib/db.js";
+import { requestPayment, getPaymentUrl } from "../lib/zarinpal.js";
 
-const PAYMENT_TTL_MINUTES = 30;
+const PAYMENT_TTL_MINUTES = 15;
 const MIN_AMOUNT_IRR = 1000;
-
 const PAYABLE_ORDER_STATUSES = ["pending"];
 
-export const initiatePayment = async (req, res) => {
-    const orderId = Number(req.params.order_id);
-    if (!Number.isInteger(orderId) || orderId <= 0) {
-        return res.status(400).json({ message: "Invalid order id!" });
-    }
+const reject = async (conn, status, message) => {
+    await conn.rollback();
+    return { error: { status, message } };
+};
 
+const preparePayment = async (orderId, userId) => {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
-پ
+
         const [orders] = await conn.execute(
             `SELECT order_id, user_id, status, payment_status, total_amount
              FROM orders
@@ -24,30 +24,22 @@ export const initiatePayment = async (req, res) => {
         );
         const order = orders[0];
 
-        if (!order || Number(order.user_id) !== Number(req.user.user_id)) {
-            await conn.rollback();
-            return res.status(404).json({ message: "Order not found!" });
+        if (!order || Number(order.user_id) !== Number(userId)) {
+            return await reject(conn, 404, "Order not found!");
         }
-
         if (order.payment_status === "paid") {
-            await conn.rollback();
-            return res.status(400).json({ message: "Order has already been paid!" });
+            return await reject(conn, 400, "Order has already been paid!");
         }
-
         if (order.payment_status === "refunded") {
-            await conn.rollback();
-            return res.status(400).json({ message: "This order has already been refunded!" });
+            return await reject(conn, 400, "This order has already been refunded!");
         }
-
         if (!PAYABLE_ORDER_STATUSES.includes(order.status)) {
-            await conn.rollback();
-            return res.status(400).json({ message: "This order cannot be paid!" });
+            return await reject(conn, 400, "This order cannot be paid!");
         }
 
         const amount = Number(order.total_amount);
         if (!Number.isSafeInteger(amount) || amount < MIN_AMOUNT_IRR) {
-            await conn.rollback();
-            return res.status(400).json({ message: "Invalid order amount!" });
+            return await reject(conn, 400, "Invalid order amount!");
         }
 
         await conn.execute(
@@ -61,7 +53,7 @@ export const initiatePayment = async (req, res) => {
         );
 
         const [pending] = await conn.execute(
-            `SELECT payment_id
+            `SELECT payment_id, authority
              FROM payments
              WHERE order_id = ? AND status = 'pending'
              LIMIT 1`,
@@ -69,10 +61,16 @@ export const initiatePayment = async (req, res) => {
         );
 
         if (pending.length > 0) {
-            await conn.rollback();
-            return res.status(409).json({
-                message: "There is already a pending payment attempt for this order!"
-            });
+            await conn.commit();
+            if (pending[0].authority) {
+                return { existing: pending[0] };
+            }
+            return {
+                error: {
+                    status: 409,
+                    message: "A payment attempt for this order is being processed!"
+                }
+            };
         }
 
         const [result] = await conn.execute(
@@ -82,20 +80,85 @@ export const initiatePayment = async (req, res) => {
         );
 
         await conn.commit();
-
-        return res.status(201).json({
-            message: "Payment attempt created successfully!",
-            payment_id: result.insertId
-        });
+        return { payment: { payment_id: result.insertId, amount } };
     } catch (err) {
         try {
             await conn.rollback();
         } catch (rollbackErr) {
             console.error("Rollback failed:", rollbackErr);
         }
-        console.error("initiatePayment error:", err);
-        return res.status(500).json({ message: "Internal server error!" });
+        throw err;
     } finally {
         conn.release();
+    }
+};
+
+const markPaymentFailed = async (paymentId, err) => {
+    try {
+        await pool.execute(
+            `UPDATE payments
+             SET status = 'failed', failure_reason = ?, raw_response = ?
+             WHERE payment_id = ? AND status = 'pending'`,
+            [
+                String(err.message || "Unknown error").slice(0, 255),
+                err.raw ? JSON.stringify(err.raw) : null,
+                paymentId
+            ]
+        );
+    } catch (dbErr) {
+        console.error("Failed to mark payment as failed:", dbErr);
+    }
+};
+
+export const initiatePayment = async (req, res) => {
+    const orderId = Number(req.params.order_id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ message: "Invalid order id!" });
+    }
+
+    let prepared;
+    try {
+        prepared = await preparePayment(orderId, req.user.user_id);
+    } catch (err) {
+        console.error("preparePayment error:", err);
+        return res.status(500).json({ message: "Internal server error!" });
+    }
+
+    if (prepared.error) {
+        return res.status(prepared.error.status).json({ message: prepared.error.message });
+    }
+
+    if (prepared.existing) {
+        return res.status(200).json({
+            message: "Payment attempt already exists!",
+            payment_id: prepared.existing.payment_id,
+            payment_url: getPaymentUrl(prepared.existing.authority)
+        });
+    }
+
+    const { payment_id, amount } = prepared.payment;
+    try {
+        const { authority, raw } = await requestPayment({
+            amount,
+            callbackUrl: `${process.env.BACKEND_URL}/api/payments/callback`,
+            description: `Order #${orderId}`
+        });
+
+        await pool.execute(
+            `UPDATE payments SET authority = ?, raw_response = ? WHERE payment_id = ?`,
+            [authority, JSON.stringify(raw), payment_id]
+        );
+
+        return res.status(201).json({
+            message: "Payment attempt created successfully!",
+            payment_id,
+            payment_url: getPaymentUrl(authority)
+        });
+    } catch (err) {
+        console.error("initiatePayment gateway error:", err);
+        await markPaymentFailed(payment_id, err);
+        return res.status(502).json({
+            message: "Could not start the payment. Please try again."
+        });
     }
 };
