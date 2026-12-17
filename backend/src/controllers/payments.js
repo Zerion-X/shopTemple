@@ -174,8 +174,8 @@ const finalizePaidPayment = async (paymentId, orderId, refId, raw) => {
     try {
         await conn.beginTransaction();
 
-        await conn.execute(
-            `SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE`,
+        const [orderRows] = await conn.execute(
+            `SELECT status FROM orders WHERE order_id = ? FOR UPDATE`,
             [orderId]
         );
         const [rows] = await conn.execute(
@@ -197,13 +197,20 @@ const finalizePaidPayment = async (paymentId, orderId, refId, raw) => {
         );
 
         const [orderResult] = await conn.execute(
-            `UPDATE orders SET payment_status = 'paid'
+            `UPDATE orders
+             SET payment_status = 'paid',
+                 status = IF(status = 'pending', 'processing', status)
              WHERE order_id = ? AND payment_status = 'unpaid'`,
             [orderId]
         );
+
         if (orderResult.affectedRows === 0) {
             console.warn(
                 `Payment ${paymentId} paid but order ${orderId} was not unpaid. Manual review needed.`
+            );
+        } else if (orderRows[0]?.status === "cancelled") {
+            console.warn(
+                `Payment ${paymentId} was paid for CANCELLED order ${orderId}. Refund needed.`
             );
         }
 
