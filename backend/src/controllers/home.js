@@ -1,6 +1,6 @@
 import { pool } from "../lib/db.js";
 
-const BUDGET_MAX = 25;
+const BUDGET_MAX = 25000000;
 
 const cache = new Map();
 const withCache = async (key, ttlMs, fetcher) => {
