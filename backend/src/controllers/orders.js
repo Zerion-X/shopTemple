@@ -108,6 +108,7 @@ const getUserOrders = async (req, res) => {
   }
 };
 
+
 const getOrderById = async (req, res) => {
   const orderId = Number(req.params.id);
   const user = req.user;
@@ -130,13 +131,24 @@ const getOrderById = async (req, res) => {
 
     const order = orders[0];
 
-    if (user.role !== "admin" && Number(order.user_id) !== Number(user.user_id)) {
-      return res.status(403).json({ message: "You are not allowed to see this order!" });
+    if (
+      user.role !== "admin" &&
+      Number(order.user_id) !== Number(user.user_id)
+    ) {
+      return res.status(403).json({
+        message: "You are not allowed to see this order!",
+      });
     }
 
     const [items] = await pool.execute(
-      `SELECT oi.product_id, oi.product_name, oi.quantity, oi.price_per_unit
+      `SELECT 
+         oi.product_id,
+         oi.product_name AS name,
+         oi.quantity,
+         oi.price_per_unit,
+         p.image_url
        FROM order_items oi
+       LEFT JOIN products p ON oi.product_id = p.product_id
        WHERE oi.order_id = ?`,
       [orderId]
     );
@@ -148,14 +160,18 @@ const getOrderById = async (req, res) => {
         items: items.map((item) => ({
           ...item,
           price_per_unit: Number(item.price_per_unit),
+          image_url: item.image_url ?? null,
         })),
       },
     });
   } catch (error) {
     console.error("Error fetching order:", error);
-    return res.status(500).json({ message: "Error fetching order!" });
+    return res.status(500).json({
+      message: "Error fetching order!",
+    });
   }
 };
+
 
 const getAllOrders = async (req, res) => {
   try {

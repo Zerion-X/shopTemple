@@ -1,3 +1,5 @@
+import type { PaymentStatus } from "./Payment";
+
 export type OrderStatus =
   | "pending"
   | "processing"
@@ -41,6 +43,7 @@ export interface OrderDetails {
   user_id: number;
   total_amount: number;
   shipping_address: string;
+  payment_status:PaymentStatus;
   status: OrderStatus;
   created_at: string;
   items: OrderItem[];
