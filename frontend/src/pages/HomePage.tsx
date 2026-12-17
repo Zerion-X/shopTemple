@@ -39,7 +39,7 @@ const HomePage = () => (
 
     <CarouselSection
       eyebrow="Easy on the Wallet"
-      title="Under $25"
+      title="Under 25000000"
       moreLink="/products"
       queryKey={["home", "budget-picks"]}
       queryFn={getBudgetPicks}

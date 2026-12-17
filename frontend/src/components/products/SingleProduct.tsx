@@ -5,6 +5,7 @@ import WishlistButton from "../WishlistButton";
 import { Link } from "react-router-dom";
 import CartQuantityControl from "../cart/CartQuantityControl";
 import SingleProductSkeleton from "../Skeletons/SingleProductSkeleton";
+import { formatPrice } from "../../pages/CartPage";
 
 interface Props {
   id: number;
@@ -12,6 +13,8 @@ interface Props {
 
 const SingleProduct = ({ id }: Props) => {
   const { data: product, isLoading, isError, error } = useProduct(id);
+
+  console.log(product?.price);
 
   const {
     data: category,
@@ -83,7 +86,7 @@ const SingleProduct = ({ id }: Props) => {
 
           <div className="mt-6 border-b border-[#F5BFC9] pb-6">
             <p className="font-serif text-2xl text-[#C93663]">
-              ${Number(product.price).toFixed(2)}
+              {formatPrice(product.price)}
             </p>
           </div>
 

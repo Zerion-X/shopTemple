@@ -6,6 +6,7 @@ import useFilteredProducts from "../../hooks/Product/useFilteredProducts";
 import ProductGridSkeleton from "../Skeletons/ProductGridSkeleton";
 import WishlistButton from "../WishlistButton";
 import FilterSkeleton from "../Skeletons/FilterSkeleton";
+import { formatPrice } from "../../pages/CartPage";
 
 const AllProducts = () => {
   const [brand_id, setBrandId] = useState<number | undefined>(undefined);
@@ -183,7 +184,7 @@ const AllProducts = () => {
                       {product.description || "Discover this beauty essential."}
                     </p>
                     <p className="mt-4 font-medium tracking-wide text-[#C93663]">
-                      ${Number(product.price).toFixed(2)}
+                      {formatPrice(product.price)}
                     </p>
                     <Link
                       to={`/products/${product.product_id}`}

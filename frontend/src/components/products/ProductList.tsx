@@ -1,4 +1,5 @@
 import useFilteredProducts from "../../hooks/Product/useFilteredProducts";
+import { formatPrice } from "../../pages/CartPage";
 import useUserQueryStore from "../../store";
 import ProductGridSkeleton from "../Skeletons/ProductGridSkeleton";
 import WishlistButton from "../WishlistButton";
@@ -143,7 +144,7 @@ const ProductList = ({ brand_id, category_id, onClearFilters }: Props) => {
               </p>
 
               <p className="mt-4 font-medium tracking-wide text-[#C93663]">
-                ${Number(product.price).toFixed(2)}
+                {formatPrice(product.price)}
               </p>
 
               <Link

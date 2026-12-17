@@ -4,11 +4,8 @@ import useMyOrders from "../hooks/Order/useMyOrders";
 import OrdersSkeleton from "../components/Skeletons/OrdersSkeleton";
 import StatusBadge from "../components/StatusBadge";
 
-const formatPrice = (price: number) =>
-  price.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+export const formatPrice = (amount: number) =>
+  `${Math.round(amount).toLocaleString("en-US")} IRR`;
 
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString("en-US", {
@@ -122,7 +119,7 @@ const OrdersPage = () => {
 
                   <div className="sm:text-center">
                     <p className="mb-1 text-xs font-medium uppercase tracking-[0.12em] text-[#A85A70]">
-                      Items
+                      Item types
                     </p>
 
                     <p className="text-sm text-[#79163F]">
@@ -136,7 +133,7 @@ const OrdersPage = () => {
                     </p>
 
                     <p className="font-medium tracking-wide text-[#C93663]">
-                      ${formatPrice(order.total_amount)}
+                      {formatPrice(order.total_amount)}
                     </p>
                   </div>
                 </div>

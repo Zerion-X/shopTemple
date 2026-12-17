@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type Product from "../../Entities/Product";
 import WishlistButton from "../WishlistButton";
+import { formatPrice } from "../../pages/CartPage";
 
 interface Props {
   product: Product;
@@ -45,7 +46,7 @@ const HomeProductCard = ({ product, badge }: Props) => (
         {product.name}
       </h3>
       <p className="mt-2 text-sm font-medium tracking-wide text-[#C93663]">
-        ${Number(product.price).toFixed(2)}
+        {formatPrice(product.price)}
       </p>
     </div>
   </div>
