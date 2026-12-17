@@ -17,6 +17,8 @@ const ProductManagementPage = () => {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("");
+  const [initialStock, setInitialStock] = useState<number | null>(null);
   const [brandId, setBrandId] = useState("");
   const [categoryId, setCategoryId] = useState("");
 
@@ -59,6 +61,8 @@ const ProductManagementPage = () => {
     setName("");
     setDescription("");
     setPrice("");
+    setStock("");
+    setInitialStock(null);
     setBrandId("");
     setCategoryId("");
     setImage(null);
@@ -73,6 +77,8 @@ const ProductManagementPage = () => {
     setName(product.name);
     setDescription(product.description ?? "");
     setPrice(String(product.price));
+    setStock(String(product.stock_quantity));
+    setInitialStock(product.stock_quantity);
     setBrandId(String(product.brand_id));
     setCategoryId(String(product.category_id));
     setImage(null);
@@ -96,10 +102,19 @@ const ProductManagementPage = () => {
 
     if (
       !price.trim() ||
-      !Number.isFinite(Number(price)) ||
-      Number(price) <= 0
+      !Number.isInteger(Number(price)) ||
+      Number(price) < 1000
     ) {
-      setErrorMessage("Please enter a valid price.");
+      setErrorMessage("Price must be a whole number of at least 1000 IRR.");
+      return;
+    }
+
+    if (
+      !stock.trim() ||
+      !Number.isInteger(Number(stock)) ||
+      Number(stock) < 0
+    ) {
+      setErrorMessage("Stock must be a whole number (0 or more).");
       return;
     }
 
@@ -108,7 +123,9 @@ const ProductManagementPage = () => {
       return;
     }
 
-    const payload = {
+    const stockQuantity = Number(stock);
+
+    const basePayload = {
       name: name.trim(),
       description: description.trim(),
       price: Number(price),
@@ -121,13 +138,16 @@ const ProductManagementPage = () => {
       patchProduct(
         {
           productId: editingId,
-          payload,
+          payload: {
+            ...basePayload,
+            ...(stockQuantity !== initialStock
+              ? { stock_quantity: stockQuantity }
+              : {}),
+          },
         },
         {
           onSuccess: () => {
-            queryClient.invalidateQueries({
-              queryKey: ["products"],
-            });
+            queryClient.invalidateQueries({ queryKey: ["products"] });
             resetForm();
           },
           onError: (error) => {
@@ -136,15 +156,17 @@ const ProductManagementPage = () => {
         },
       );
     } else {
-      createProduct(payload, {
-        onSuccess: resetForm,
-        onError: (error) => {
-          handleError(error, "Failed to create product.");
+      createProduct(
+        { ...basePayload, stock_quantity: stockQuantity },
+        {
+          onSuccess: resetForm,
+          onError: (error) => {
+            handleError(error, "Failed to create product.");
+          },
         },
-      });
+      );
     }
   };
-
   // Error handling
   const handleError = (error: unknown, fallback: string) => {
     if (axios.isAxiosError(error)) {
@@ -224,18 +246,39 @@ const ProductManagementPage = () => {
             {/* Price */}
             <div className="flex flex-col gap-2">
               <label htmlFor="product-price" className="text-sm font-medium">
-                Price
+                Price (IRR)
               </label>
 
               <input
                 id="product-price"
                 type="number"
-                min="0"
-                step="any"
-                placeholder="e.g. 29.99"
+                min="1000"
+                step="1"
+                placeholder="e.g. 250000"
                 value={price}
                 onChange={(e) => {
                   setPrice(e.target.value);
+                  setErrorMessage("");
+                }}
+                className="rounded-md border border-gray-300 bg-transparent px-3 py-2 outline-none focus:border-cyan-500 dark:border-gray-600"
+              />
+            </div>
+
+            {/* Stock */}
+            <div className="flex flex-col gap-2">
+              <label htmlFor="product-stock" className="text-sm font-medium">
+                Stock quantity
+              </label>
+
+              <input
+                id="product-stock"
+                type="number"
+                min="0"
+                step="1"
+                placeholder="e.g. 20"
+                value={stock}
+                onChange={(e) => {
+                  setStock(e.target.value);
                   setErrorMessage("");
                 }}
                 className="rounded-md border border-gray-300 bg-transparent px-3 py-2 outline-none focus:border-cyan-500 dark:border-gray-600"
@@ -419,7 +462,21 @@ const ProductManagementPage = () => {
                   <div className="min-w-0">
                     <p className="font-medium">{product.name}</p>
 
-                    <p className="text-sm text-gray-500">${product.price}</p>
+                    <p className="text-sm text-gray-500">
+                      {Number(product.price).toLocaleString("en-US")} IRR
+                    </p>
+
+                    <p
+                      className={`text-xs ${
+                        product.stock_quantity === 0
+                          ? "font-medium text-red-500"
+                          : "text-gray-500"
+                      }`}
+                    >
+                      {product.stock_quantity === 0
+                        ? "Out of stock"
+                        : `Stock: ${product.stock_quantity}`}
+                    </p>
 
                     <p className="text-xs text-gray-500">
                       {brandName ?? "Unknown brand"} ·{" "}

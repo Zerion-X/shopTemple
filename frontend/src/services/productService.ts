@@ -10,6 +10,7 @@ export interface CreateProductPayload {
   name: string;
   description?: string;
   price: number;
+  stock_quantity: number;
   category_id: number;
   brand_id: number;
   image?: File;
@@ -19,6 +20,7 @@ export interface UpdateProductPayload {
   name: string;
   description?: string;
   price: number;
+  stock_quantity: number;
   category_id: number;
   brand_id: number;
   image?: File;
@@ -28,6 +30,7 @@ export interface PatchProductPayload {
   name?: string;
   description?: string;
   price?: number;
+  stock_quantity?: number;
   category_id?: number;
   brand_id?: number;
   image?: File;
