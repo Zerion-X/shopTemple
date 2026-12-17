@@ -56,3 +56,49 @@ export const requestPayment = async ({ amount, callbackUrl, description }) => {
         { code: json?.errors?.code ?? data?.code ?? null, raw: json }
     );
 };
+
+export const verifyPayment = async ({ amount, authority }) => {
+    const merchantId = process.env.ZARINPAL_MERCHANT_ID;
+    if (!merchantId) {
+        throw new ZarinpalError("ZARINPAL_MERCHANT_ID is not set");
+    }
+
+    let json;
+    try {
+        const response = await fetch(`${apiBase()}/pg/v4/payment/verify.json`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json"
+            },
+            body: JSON.stringify({
+                merchant_id: merchantId,
+                amount,
+                authority
+            }),
+            signal: AbortSignal.timeout(API_TIMEOUT_MS)
+        });
+        json = await response.json();
+    } catch (err) {
+        throw new ZarinpalError("Could not reach Zarinpal", {
+            raw: { error: err.message }
+        });
+    }
+
+    const data = json?.data;
+    if (data && (data.code === 100 || data.code === 101) && data.ref_id != null) {
+        return {
+            verified: true,
+            alreadyVerified: data.code === 101,
+            refId: String(data.ref_id),
+            raw: json
+        };
+    }
+
+    return {
+        verified: false,
+        code: json?.errors?.code ?? data?.code ?? null,
+        message: json?.errors?.message || data?.message || "Verification failed",
+        raw: json
+    };
+};

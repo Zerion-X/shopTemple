@@ -13,6 +13,7 @@ import orders from "../routes/orders.js";
 import wishlistRouter from "../routes/wishlist.js";
 import homeRoutes from "../routes/home.js";
 import checkout from "../routes/checkout.js";
+import paymentsRouter from "../routes/payments.js";
 import { error } from "../middleware/error.js";
 
 export default function setupRoutes(app) {
@@ -33,5 +34,6 @@ export default function setupRoutes(app) {
     app.use("/api/wishlist", wishlistRouter);
     app.use("/api/home",homeRoutes);
     app.use("/api/checkout", checkout);
+    app.use("/api/payments", paymentsRouter);
     app.use(error);
 }

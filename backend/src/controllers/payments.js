@@ -1,5 +1,5 @@
 import { pool } from "../lib/db.js";
-import { requestPayment, getPaymentUrl } from "../lib/zarinpal.js";
+import { requestPayment, verifyPayment, getPaymentUrl } from "../lib/zarinpal.js";
 
 const PAYMENT_TTL_MINUTES = 15;
 const MIN_AMOUNT_IRR = 1000;
@@ -8,6 +8,12 @@ const PAYABLE_ORDER_STATUSES = ["pending"];
 const reject = async (conn, status, message) => {
     await conn.rollback();
     return { error: { status, message } };
+};
+
+const frontendResultUrl = (result, orderId) => {
+    const params = new URLSearchParams({ status: result });
+    if (orderId) params.set("order_id", String(orderId));
+    return `${process.env.CLIENT_URL}/payment/result?${params.toString()}`;
 };
 
 const preparePayment = async (orderId, userId) => {
@@ -160,5 +166,132 @@ export const initiatePayment = async (req, res) => {
         return res.status(502).json({
             message: "Could not start the payment. Please try again."
         });
+    }
+};
+
+const finalizePaidPayment = async (paymentId, orderId, refId, raw) => {
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+
+        await conn.execute(
+            `SELECT order_id FROM orders WHERE order_id = ? FOR UPDATE`,
+            [orderId]
+        );
+        const [rows] = await conn.execute(
+            `SELECT status FROM payments WHERE payment_id = ? FOR UPDATE`,
+            [paymentId]
+        );
+
+        if (rows[0]?.status === "paid") {
+            await conn.commit();
+            return;
+        }
+
+        await conn.execute(
+            `UPDATE payments
+             SET status = 'paid', ref_id = ?, paid_at = NOW(),
+                 failure_reason = NULL, raw_response = ?
+             WHERE payment_id = ?`,
+            [refId, JSON.stringify(raw), paymentId]
+        );
+
+        const [orderResult] = await conn.execute(
+            `UPDATE orders SET payment_status = 'paid'
+             WHERE order_id = ? AND payment_status = 'unpaid'`,
+            [orderId]
+        );
+        if (orderResult.affectedRows === 0) {
+            console.warn(
+                `Payment ${paymentId} paid but order ${orderId} was not unpaid. Manual review needed.`
+            );
+        }
+
+        await conn.commit();
+    } catch (err) {
+        try {
+            await conn.rollback();
+        } catch (rollbackErr) {
+            console.error("Rollback failed:", rollbackErr);
+        }
+        throw err;
+    } finally {
+        conn.release();
+    }
+};
+
+export const paymentCallback = async (req, res) => {
+    const authority =
+        typeof req.query.Authority === "string" ? req.query.Authority.trim() : "";
+    const gatewayStatus = req.query.Status;
+
+    if (!authority || authority.length > 100) {
+        return res.redirect(frontendResultUrl("error"));
+    }
+
+    try {
+        const [rows] = await pool.execute(
+            `SELECT payment_id, order_id, amount, status
+             FROM payments
+             WHERE gateway = 'zarinpal' AND authority = ?`,
+            [authority]
+        );
+        const payment = rows[0];
+
+        if (!payment) {
+            return res.redirect(frontendResultUrl("error"));
+        }
+
+        const { payment_id: paymentId, order_id: orderId } = payment;
+
+        if (payment.status === "paid") {
+            return res.redirect(frontendResultUrl("success", orderId));
+        }
+        if (payment.status === "cancelled") {
+            return res.redirect(frontendResultUrl("cancelled", orderId));
+        }
+        if (payment.status === "failed" || payment.status === "refunded") {
+            return res.redirect(frontendResultUrl("failed", orderId));
+        }
+
+        if (gatewayStatus !== "OK") {
+            await pool.execute(
+                `UPDATE payments SET status = 'cancelled'
+                 WHERE payment_id = ? AND status = 'pending'`,
+                [paymentId]
+            );
+            return res.redirect(frontendResultUrl("cancelled", orderId));
+        }
+
+        let result;
+        try {
+            result = await verifyPayment({
+                amount: Number(payment.amount),
+                authority
+            });
+        } catch (err) {
+            console.error("verifyPayment error:", err);
+            return res.redirect(frontendResultUrl("error", orderId));
+        }
+
+        if (!result.verified) {
+            await pool.execute(
+                `UPDATE payments
+                 SET status = 'failed', failure_reason = ?, raw_response = ?
+                 WHERE payment_id = ? AND status IN ('pending', 'expired')`,
+                [
+                    String(result.message).slice(0, 255),
+                    JSON.stringify(result.raw),
+                    paymentId
+                ]
+            );
+            return res.redirect(frontendResultUrl("failed", orderId));
+        }
+
+        await finalizePaidPayment(paymentId, orderId, result.refId, result.raw);
+        return res.redirect(frontendResultUrl("success", orderId));
+    } catch (err) {
+        console.error("paymentCallback error:", err);
+        return res.redirect(frontendResultUrl("error"));
     }
 };
