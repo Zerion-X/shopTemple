@@ -1,0 +1,6 @@
+ALTER TABLE products
+ADD COLUMN stock_quantity INT UNSIGNED NOT NULL DEFAULT 0;
+
+SET SQL_SAFE_UPDATES = 0;
+UPDATE products SET stock_quantity = 20; 
+SET SQL_SAFE_UPDATES = 1;
