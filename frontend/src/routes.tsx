@@ -21,6 +21,7 @@ import AllProducts from "./components/products/AllProducts";
 import BrandProducts from "./components/products/BrandProducts";
 import CategoryProducts from "./components/products/CategoryProducts";
 import OrderDetailsPage from "./pages/OrderDetailsPage";
+import PaymentResultPage from "./pages/PaymentResultPage";
 
 const router = createBrowserRouter([
   {
@@ -38,6 +39,7 @@ const router = createBrowserRouter([
           { path: "wishlist", element: <WishlistPage /> },
           { path: "orders", element: <OrdersPage /> },
           { path: "orders/:id", element: <OrderDetailsPage /> },
+          { path: "payment/result", element: <PaymentResultPage /> },
           { path: "/products", element: <AllProducts /> },
           { path: "/products/:id", element: <SingleProductPage /> },
           { path: "/products/brand/:brand_id", element: <BrandProducts /> },
