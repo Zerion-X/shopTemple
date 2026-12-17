@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import useProductsByBrandId from "../../hooks/Product/useProductsByBrandId";
+import { formatPrice } from "../../pages/CartPage";
 const BrandProducts = () => {
   const { brand_id } = useParams<{ brand_id: string }>();
   const brandId = Number(brand_id);
@@ -108,7 +109,7 @@ const BrandProducts = () => {
                     {product.description || "Discover this beauty essential."}
                   </p>
                   <p className="mt-4 font-medium tracking-wide text-[#C93663]">
-                    ${Number(product.price).toFixed(2)}
+                    {formatPrice(product.price)}
                   </p>
                   <Link
                     to={`/products/${product.product_id}`}
