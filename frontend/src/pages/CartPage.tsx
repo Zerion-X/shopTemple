@@ -3,12 +3,23 @@ import useCart from "../hooks/Cart/useCart";
 import useCartUpdate from "../hooks/Cart/useCartUpdate";
 import useCartDelete from "../hooks/Cart/useCartDelete";
 import useCartClear from "../hooks/Cart/useCartClear";
+import { isAxiosError } from "axios";
+import useUser from "../hooks/Auth/useUser";
+import useCheckout from "../hooks/Checkout/useCheckout";
+import { useEffect, useState } from "react";
 
-const formatPrice = (price: number) =>
-  price.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+export const getErrorMessage = (error: unknown) => {
+  if (isAxiosError(error)) {
+    const data = error.response?.data;
+    if (typeof data === "string") return data;
+    if (typeof data?.message === "string") return data.message;
+  }
+
+  return "Something went wrong. Please try again.";
+};
+
+export const formatPrice = (amount: number) =>
+  `${Math.round(amount).toLocaleString("en-US")} IRR`;
 
 const CartPage = () => {
   const { data: cart, isPending, isError, refetch } = useCart();
@@ -17,17 +28,44 @@ const CartPage = () => {
   const deleteMutation = useCartDelete();
   const clearMutation = useCartClear();
 
+  const { data: user } = useUser();
+  const checkoutMutation = useCheckout();
+  const [address, setAddress] = useState("");
+
+  useEffect(() => {
+    if (user?.address) {
+      setAddress((prev) => prev || user.address || "");
+    }
+  }, [user]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
+  const trimmedAddress = address.trim();
+
+  const isUpdating =
+    updateMutation.isPending ||
+    deleteMutation.isPending ||
+    clearMutation.isPending;
+
+  const isCheckingOut =
+    checkoutMutation.isPending || checkoutMutation.isSuccess;
+
+  const canCheckout =
+    trimmedAddress.length >= 5 && !isUpdating && !isCheckingOut;
+
   const items = cart?.items ?? [];
 
   const subtotal = items.reduce(
     (total, item) => total + item.price * item.quantity,
     0,
   );
-
-  const isUpdating =
-    updateMutation.isPending ||
-    deleteMutation.isPending ||
-    clearMutation.isPending;
 
   const handleIncrease = (productId: number, quantity: number) => {
     updateMutation.mutate({
@@ -265,12 +303,50 @@ const CartPage = () => {
               </div>
             </div>
 
+            <div className="mt-8">
+              <label
+                htmlFor="shipping-address"
+                className="mb-2 block text-xs font-medium uppercase tracking-[0.12em] text-[#9A5B2E]"
+              >
+                Shipping address
+              </label>
+
+              <textarea
+                id="shipping-address"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder="Street, city, postal code..."
+                className="w-full resize-none border border-[#E8B7C1] bg-white p-3 text-sm text-[#351522] outline-none transition placeholder:text-[#A77F78] focus:border-[#8B2942]"
+              />
+
+              <p className="mt-1 text-xs text-[#A77F78]">
+                At least 5 characters.
+              </p>
+            </div>
+
             <button
-              disabled
-              className="mt-8 w-full cursor-not-allowed bg-[#8B2942] px-6 py-4 text-sm tracking-[0.15em] text-white opacity-70"
+              type="button"
+              onClick={() => checkoutMutation.mutate(trimmedAddress)}
+              disabled={!canCheckout}
+              className="mt-5 w-full bg-[#8B2942] px-6 py-4 text-sm tracking-[0.15em] text-white transition hover:bg-[#702036] disabled:cursor-not-allowed disabled:opacity-70"
             >
-              CHECKOUT — COMING SOON
+              {checkoutMutation.isSuccess
+                ? "REDIRECTING TO PAYMENT..."
+                : checkoutMutation.isPending
+                  ? "PLEASE WAIT..."
+                  : "PAY NOW"}
             </button>
+
+            {checkoutMutation.error && (
+              <p
+                role="alert"
+                className="mt-3 text-center text-xs leading-5 text-[#C93663]"
+              >
+                {getErrorMessage(checkoutMutation.error)}
+              </p>
+            )}
 
             <Link
               to="/"

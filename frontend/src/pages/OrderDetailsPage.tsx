@@ -3,12 +3,11 @@ import { isAxiosError } from "axios";
 import useUser from "../hooks/Auth/useUser";
 import OrderStatusBadge from "../components/OrderStatusBadge";
 import useOrder from "../hooks/Order/useOrder";
+import PaymentStatusBadge from "../components/PaymentStatusBadge";
+import PayOrderButton from "../components/PayOrderButton";
 
-const formatPrice = (price: number) =>
-  price.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+export const formatPrice = (amount: number) =>
+  `${Math.round(amount).toLocaleString("en-US")} IRR`;
 
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString("en-US", {
@@ -36,6 +35,10 @@ const OrderDetailsSkeleton = () => (
 const OrderDetailsPage = () => {
   const { id } = useParams();
   const orderId = Number(id);
+
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    return <div className="p-10 text-center">Invalid order ID.</div>;
+  }
 
   const { data: user } = useUser();
   const { data: order, isLoading, isError, error } = useOrder(orderId);
@@ -92,6 +95,8 @@ const OrderDetailsPage = () => {
   }
 
   const itemsCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const canPay =
+    order.payment_status === "unpaid" && order.status === "pending";
 
   return (
     <div className="min-h-[calc(100vh-76px)] bg-[#FFF4F5]">
@@ -119,7 +124,10 @@ const OrderDetailsPage = () => {
               </p>
             </div>
 
-            <OrderStatusBadge status={order.status} />
+            <div className="flex flex-wrap items-center gap-2">
+              <OrderStatusBadge status={order.status} />
+              <PaymentStatusBadge status={order.payment_status} />
+            </div>
           </div>
         </div>
 
@@ -150,7 +158,7 @@ const OrderDetailsPage = () => {
                       />
                     ) : (
                       <div className="flex size-full items-center justify-center font-serif text-4xl text-[#E7A9B7]">
-                        {item.name.charAt(0).toUpperCase()}
+                        {item.name?.charAt(0).toUpperCase() || "♡"}
                       </div>
                     )}
                   </Link>
@@ -165,14 +173,14 @@ const OrderDetailsPage = () => {
                       </Link>
 
                       <p className="mt-2 text-sm text-[#9B6476]">
-                        ${formatPrice(item.price_per_unit)} × {item.quantity}
+                        {formatPrice(item.price_per_unit)} × {item.quantity}
                       </p>
                     </div>
                   </div>
 
                   <div className="shrink-0 text-right">
                     <p className="text-sm font-medium text-[#C93663]">
-                      ${formatPrice(item.price_per_unit * item.quantity)}
+                      {formatPrice(item.price_per_unit * item.quantity)}
                     </p>
                   </div>
                 </div>
@@ -197,11 +205,36 @@ const OrderDetailsPage = () => {
                   <div className="flex justify-between">
                     <span className="font-medium text-[#79163F]">Total</span>
                     <span className="font-medium text-[#C93663]">
-                      ${formatPrice(order.total_amount)}
+                      {formatPrice(order.total_amount)}
                     </span>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className="border border-[#F5BFC9] bg-[#FFFCFC] p-6 shadow-sm sm:p-8">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium uppercase tracking-[0.12em] text-[#A85A70]">
+                  Payment
+                </p>
+                <PaymentStatusBadge status={order.payment_status} />
+              </div>
+
+              {canPay && (
+                <PayOrderButton orderId={order.order_id} className="mt-6" />
+              )}
+
+              {order.payment_status === "paid" && (
+                <p className="mt-4 text-sm leading-6 text-[#9B6476]">
+                  Your payment has been received. Thank you!
+                </p>
+              )}
+
+              {order.payment_status === "refunded" && (
+                <p className="mt-4 text-sm leading-6 text-[#9B6476]">
+                  This order has been refunded.
+                </p>
+              )}
             </div>
 
             <div className="border border-[#F5BFC9] bg-[#FFFCFC] p-6 shadow-sm sm:p-8">
