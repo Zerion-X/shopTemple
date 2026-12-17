@@ -83,7 +83,7 @@ router.post(
       return res.status(400).send(error.details[0].message);
     }
 
-    const { name, description, price, category_id, brand_id } = req.body;
+    const { name, description, price,stock_quantity, category_id, brand_id } = req.body;
 
     if (await checkDuplicateNames(name)) {
       return res.status(409).json({ error: "Such name already exists" });
@@ -114,6 +114,7 @@ router.post(
       name,
       description,
       price,
+      stock_quantity,
       category_id,
       brand_id,
       imageUrl,
@@ -151,7 +152,7 @@ router.put(
       return res.status(400).send(error.details[0].message);
     }
 
-    const { name, description, price, category_id, brand_id } = req.body;
+    const { name, description, price,stock_quantity, category_id, brand_id } = req.body;
 
     if (await checkDuplicateNameForUpdate(name, productId)) {
       return res.status(409).json({ error: "Such name already exists" });
@@ -182,6 +183,7 @@ router.put(
       name,
       description,
       price,
+      stock_quantity,
       category_id,
       brand_id,
       imageUrl,
@@ -307,7 +309,9 @@ function validate(req) {
 
     description: Joi.string().allow(null, "").optional(),
 
-    price: Joi.number().positive().precision(2).required(),
+    price: Joi.number().integer().min(1000).required(),
+
+    stock_quantity: Joi.number().integer().min(0).max(1000000).required(),
 
     category_id: Joi.number().integer().positive().required(),
 
@@ -323,7 +327,9 @@ function validateUpdate(req) {
 
     description: Joi.string().allow(null, "").optional(),
 
-    price: Joi.number().positive().precision(2).optional(),
+    price: Joi.number().integer().min(1000).optional(),
+
+    stock_quantity: Joi.number().integer().min(0).max(1000000).optional(),
 
     category_id: Joi.number().integer().positive().optional(),
 

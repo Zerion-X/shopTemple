@@ -7,6 +7,7 @@ async function getProducts() {
             name,
             description,
             price,
+            stock_quantity,
             created_at,
             brand_id,
             category_id,
@@ -39,6 +40,7 @@ async function createProduct(
   name,
   description,
   price,
+  stockQuantity,
   category_id,
   brand_id,
   imageUrl,
@@ -50,16 +52,53 @@ async function createProduct(
                               name,
                               description,
                               price,
+                              stock_quantity,
                               category_id,
                               brand_id,
                               image_url,
                               image_public_id
-                            ) 
-                            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [name, description, price, category_id, brand_id, imageUrl, imagePublicId],
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      description,
+      price,
+      stockQuantity,
+      category_id,
+      brand_id,
+      imageUrl,
+      imagePublicId,
+    ],
   );
 
   return result;
+}
+
+async function updateProductbyId(
+  name,
+  description,
+  price,
+  stockQuantity,
+  category_id,
+  brand_id,
+  imageUrl,
+  imagePublicId,
+  productId,
+) {
+  await pool.execute(
+    "UPDATE products SET name = ?, description = ?, price = ?, stock_quantity = ?, category_id = ?, brand_id = ?, image_url = ?, image_public_id = ? WHERE product_id = ?",
+    [
+      name,
+      description,
+      price,
+      stockQuantity,
+      category_id,
+      brand_id,
+      imageUrl,
+      imagePublicId,
+      productId,
+    ],
+  );
 }
 
 async function selectProductbyId(productId) {
@@ -69,31 +108,6 @@ async function selectProductbyId(productId) {
   );
 
   return rows;
-}
-
-async function updateProductbyId(
-  name,
-  description,
-  price,
-  category_id,
-  brand_id,
-  imageUrl,
-  imagePublicId,
-  productId,
-) {
-  await pool.execute(
-    "UPDATE products SET name = ?, description = ?, price = ?, category_id = ?, brand_id = ?, image_url = ?, image_public_id = ? WHERE product_id = ?",
-    [
-      name,
-      description,
-      price,
-      category_id,
-      brand_id,
-      imageUrl,
-      imagePublicId,
-      productId,
-    ],
-  );
 }
 
 async function updateProducts(setClause, values) {
@@ -148,6 +162,7 @@ async function getProductsByBrandId(brand_id) {
             name,
             description,
             price,
+            stock_quantity,
             created_at,
             brand_id,
             category_id,
@@ -168,6 +183,7 @@ async function getProductsByCatId(category_id) {
             name,
             description,
             price,
+            stock_quantity,
             created_at,
             brand_id,
             category_id,
