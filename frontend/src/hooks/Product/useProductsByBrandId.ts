@@ -6,7 +6,8 @@ const useProductsByBrandId = (id: number) =>
   useQuery({
     queryKey: ["products", "brand", id],
     queryFn: () => getProductsByBrandId(id),
-    staleTime: ms("5m"),
+    staleTime: ms("1m"),
+    refetchOnMount: "always"
   });
 
 export default useProductsByBrandId;

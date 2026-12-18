@@ -6,7 +6,8 @@ const useProductsByCategoryId = (id: number) =>
   useQuery({
     queryKey: ["products", "category", id],
     queryFn: () => getProductsByCategoryId(id),
-    staleTime: ms("5m"),
+    staleTime: ms("1m"),
+    refetchOnMount: "always"
   });
 
 export default useProductsByCategoryId;
