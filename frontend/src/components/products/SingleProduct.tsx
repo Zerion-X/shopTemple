@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import CartQuantityControl from "../cart/CartQuantityControl";
 import SingleProductSkeleton from "../Skeletons/SingleProductSkeleton";
 import { formatPrice } from "../../pages/CartPage";
+import StockBadge from "../StockBadge";
 
 interface Props {
   id: number;
@@ -88,6 +89,7 @@ const SingleProduct = ({ id }: Props) => {
             <p className="font-serif text-2xl text-[#C93663]">
               {formatPrice(product.price)}
             </p>
+            <StockBadge stock={product.stock_quantity} className="mt-3 block" />
           </div>
 
           <div className="mt-7">
@@ -138,7 +140,10 @@ const SingleProduct = ({ id }: Props) => {
           </div>
 
           <div className="mt-10">
-            <CartQuantityControl productId={product.product_id} />
+            <CartQuantityControl
+              productId={product.product_id}
+              stock={product.stock_quantity}
+            />
           </div>
 
           <Link

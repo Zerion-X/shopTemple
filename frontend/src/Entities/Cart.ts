@@ -3,6 +3,7 @@ export interface CartItem {
   name: string;
   description: string;
   price: number;
+  stock_quantity: number;
   image_url: string | null;
   quantity: number;
 }

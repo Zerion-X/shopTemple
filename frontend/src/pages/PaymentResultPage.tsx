@@ -57,6 +57,8 @@ const PaymentResultPage = () => {
 
   useEffect(() => {
     queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["products"] });
+    queryClient.invalidateQueries({ queryKey: ["cart"] });
   }, [queryClient]);
 
   const content = CONTENT[status];

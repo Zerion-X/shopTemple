@@ -6,6 +6,7 @@ import useCartClear from "../hooks/Cart/useCartClear";
 import { isAxiosError } from "axios";
 import useUser from "../hooks/Auth/useUser";
 import useCheckout from "../hooks/Checkout/useCheckout";
+import { getStockIssues } from "../utils/getStockIssues";
 import { useEffect, useState } from "react";
 
 export const getErrorMessage = (error: unknown) => {
@@ -13,6 +14,7 @@ export const getErrorMessage = (error: unknown) => {
     const data = error.response?.data;
     if (typeof data === "string") return data;
     if (typeof data?.message === "string") return data.message;
+    if (typeof data?.error === "string") return data.error;
   }
 
   return "Something went wrong. Please try again.";
@@ -49,6 +51,13 @@ const CartPage = () => {
 
   const trimmedAddress = address.trim();
 
+  const items = cart?.items ?? [];
+
+  const subtotal = items.reduce(
+    (total, item) => total + item.price * item.quantity,
+    0,
+  );
+
   const isUpdating =
     updateMutation.isPending ||
     deleteMutation.isPending ||
@@ -57,21 +66,24 @@ const CartPage = () => {
   const isCheckingOut =
     checkoutMutation.isPending || checkoutMutation.isSuccess;
 
-  const canCheckout =
-    trimmedAddress.length >= 5 && !isUpdating && !isCheckingOut;
-
-  const items = cart?.items ?? [];
-
-  const subtotal = items.reduce(
-    (total, item) => total + item.price * item.quantity,
-    0,
+  const hasStockProblem = items.some(
+    (item) => item.quantity > item.stock_quantity,
   );
 
+  const canCheckout =
+    trimmedAddress.length >= 5 &&
+    !isUpdating &&
+    !isCheckingOut &&
+    !hasStockProblem;
+
   const handleIncrease = (productId: number, quantity: number) => {
-    updateMutation.mutate({
-      product_id: productId,
-      quantity: quantity + 1,
-    });
+    updateMutation.mutate(
+      {
+        product_id: productId,
+        quantity: quantity + 1,
+      },
+      { onError: () => refetch() },
+    );
   };
 
   const handleDecrease = (productId: number, quantity: number) => {
@@ -184,6 +196,12 @@ const CartPage = () => {
               </button>
             </div>
 
+            {updateMutation.error && (
+              <p role="alert" className="mb-4 text-xs text-[#C93663]">
+                {getErrorMessage(updateMutation.error)}
+              </p>
+            )}
+
             <div className="space-y-6">
               {items.map((item) => (
                 <div
@@ -219,6 +237,21 @@ const CartPage = () => {
                       <p className="mt-2 text-sm font-medium text-[#8B2942]">
                         {formatPrice(item.price)}
                       </p>
+
+                      {item.stock_quantity === 0 ? (
+                        <p className="mt-2 text-xs text-[#C93663]">
+                          Out of stock. Please remove this item.
+                        </p>
+                      ) : item.quantity > item.stock_quantity ? (
+                        <p className="mt-2 text-xs text-[#C93663]">
+                          Only {item.stock_quantity} left. Please reduce the
+                          quantity.
+                        </p>
+                      ) : item.stock_quantity <= 5 ? (
+                        <p className="mt-2 text-xs text-[#9A5B2E]">
+                          Only {item.stock_quantity} left in stock.
+                        </p>
+                      ) : null}
                     </div>
 
                     <div className="mt-4 flex items-center justify-between">
@@ -242,7 +275,10 @@ const CartPage = () => {
                           onClick={() =>
                             handleIncrease(item.product_id, item.quantity)
                           }
-                          disabled={isUpdating || item.quantity >= 1000}
+                          disabled={
+                            isUpdating ||
+                            item.quantity >= Math.min(1000, item.stock_quantity)
+                          }
                           className="px-3 py-1.5 transition hover:bg-[#F8EFE5] disabled:opacity-40"
                         >
                           +
@@ -328,7 +364,11 @@ const CartPage = () => {
 
             <button
               type="button"
-              onClick={() => checkoutMutation.mutate(trimmedAddress)}
+              onClick={() =>
+                checkoutMutation.mutate(trimmedAddress, {
+                  onError: () => refetch(),
+                })
+              }
               disabled={!canCheckout}
               className="mt-5 w-full bg-[#8B2942] px-6 py-4 text-sm tracking-[0.15em] text-white transition hover:bg-[#702036] disabled:cursor-not-allowed disabled:opacity-70"
             >
@@ -339,13 +379,26 @@ const CartPage = () => {
                   : "PAY NOW"}
             </button>
 
+            {hasStockProblem && (
+              <p className="mt-3 text-center text-xs leading-5 text-[#C93663]">
+                Please fix the highlighted items before checking out.
+              </p>
+            )}
+
             {checkoutMutation.error && (
-              <p
+              <div
                 role="alert"
                 className="mt-3 text-center text-xs leading-5 text-[#C93663]"
               >
-                {getErrorMessage(checkoutMutation.error)}
-              </p>
+                <p>{getErrorMessage(checkoutMutation.error)}</p>
+
+                {getStockIssues(checkoutMutation.error).map((issue) => (
+                  <p key={issue.product_id} className="mt-1">
+                    {issue.name}: requested {issue.requested}, available{" "}
+                    {issue.available}
+                  </p>
+                ))}
+              </div>
             )}
 
             <Link

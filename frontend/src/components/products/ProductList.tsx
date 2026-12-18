@@ -2,6 +2,7 @@ import useFilteredProducts from "../../hooks/Product/useFilteredProducts";
 import { formatPrice } from "../../pages/CartPage";
 import useUserQueryStore from "../../store";
 import ProductGridSkeleton from "../Skeletons/ProductGridSkeleton";
+import StockBadge from "../StockBadge";
 import WishlistButton from "../WishlistButton";
 import { Link } from "react-router-dom";
 
@@ -127,6 +128,14 @@ const ProductList = ({ brand_id, category_id, onClearFilters }: Props) => {
                 Beauty
               </span>
 
+              {product.stock_quantity === 0 && (
+                <div className="absolute inset-0 flex items-center justify-center bg-[#FFFCFC]/60">
+                  <span className="border border-[#F5BFC9] bg-[#FFFCFC] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.25em] text-[#C93663]">
+                    Sold out
+                  </span>
+                </div>
+              )}
+
               {/* View Product Overlay */}
               <div className="absolute inset-x-0 bottom-0 translate-y-full bg-[#79163F]/90 py-3 text-center text-xs font-medium uppercase tracking-[0.2em] text-white transition-transform duration-300 group-hover:translate-y-0">
                 View Product
@@ -145,6 +154,12 @@ const ProductList = ({ brand_id, category_id, onClearFilters }: Props) => {
 
               <p className="mt-4 font-medium tracking-wide text-[#C93663]">
                 {formatPrice(product.price)}
+                {product.stock_quantity > 0 && (
+                  <StockBadge
+                    stock={product.stock_quantity}
+                    className="mt-2 block"
+                  />
+                )}
               </p>
 
               <Link

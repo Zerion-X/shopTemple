@@ -3,6 +3,8 @@ import useUser from "../hooks/Auth/useUser";
 import useWishlist from "../hooks/Wishlist/useWishlist";
 import WishlistButton from "../components/WishlistButton";
 import WishlistSkeleton from "../components/Skeletons/WishlistSkeleton";
+import { formatPrice } from "./CartPage";
+import StockBadge from "../components/StockBadge";
 
 const WishlistPage = () => {
   const { data: user } = useUser();
@@ -102,6 +104,13 @@ const WishlistPage = () => {
                       {product.name.charAt(0).toUpperCase()}
                     </div>
                   )}
+                  {product.stock_quantity === 0 && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-[#FFFCFC]/60">
+                      <span className="border border-[#F5BFC9] bg-[#FFFCFC] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.25em] text-[#C93663]">
+                        Sold out
+                      </span>
+                    </div>
+                  )}
 
                   <div className="absolute inset-x-0 bottom-0 translate-y-full bg-[#79163F]/90 py-3 text-center text-xs font-medium uppercase tracking-[0.2em] text-white transition-transform duration-300 group-hover:translate-y-0">
                     View Product
@@ -118,7 +127,13 @@ const WishlistPage = () => {
                   </p>
 
                   <p className="mt-4 font-medium tracking-wide text-[#C93663]">
-                    ${Number(product.price).toFixed(2)}
+                    {formatPrice(product.price)}
+                    {product.stock_quantity > 0 && (
+                      <StockBadge
+                        stock={product.stock_quantity}
+                        className="mt-2 block"
+                      />
+                    )}
                   </p>
 
                   <Link

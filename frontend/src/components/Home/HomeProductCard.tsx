@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type Product from "../../Entities/Product";
 import WishlistButton from "../WishlistButton";
 import { formatPrice } from "../../pages/CartPage";
+import StockBadge from "../StockBadge";
 
 interface Props {
   product: Product;
@@ -33,6 +34,13 @@ const HomeProductCard = ({ product, badge }: Props) => (
           {product.name.charAt(0).toUpperCase()}
         </div>
       )}
+      {product.stock_quantity === 0 && (
+        <div className="absolute inset-0 flex items-center justify-center bg-[#FFFCFC]/60">
+          <span className="border border-[#F5BFC9] bg-[#FFFCFC] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.25em] text-[#C93663]">
+            Sold out
+          </span>
+        </div>
+      )}
 
       {badge && (
         <span className="absolute left-3 top-3 border border-[#F5BFC9] bg-[#FFFCFC]/90 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-[#C93663]">
@@ -45,8 +53,12 @@ const HomeProductCard = ({ product, badge }: Props) => (
       <h3 className="line-clamp-1 font-serif text-base text-[#79163F]">
         {product.name}
       </h3>
+
       <p className="mt-2 text-sm font-medium tracking-wide text-[#C93663]">
         {formatPrice(product.price)}
+        {product.stock_quantity > 0 && (
+          <StockBadge stock={product.stock_quantity} className="mt-2 block" />
+        )}
       </p>
     </div>
   </div>

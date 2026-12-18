@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import useProductsByBrandId from "../../hooks/Product/useProductsByBrandId";
 import { formatPrice } from "../../pages/CartPage";
+import StockBadge from "../StockBadge";
 const BrandProducts = () => {
   const { brand_id } = useParams<{ brand_id: string }>();
   const brandId = Number(brand_id);
@@ -97,6 +98,13 @@ const BrandProducts = () => {
                   <span className="absolute left-3 top-3 border border-[#F5BFC9] bg-[#FFFCFC]/90 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-[#C93663]">
                     Beauty
                   </span>
+                  {product.stock_quantity === 0 && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-[#FFFCFC]/60">
+                      <span className="border border-[#F5BFC9] bg-[#FFFCFC] px-4 py-2 text-[10px] font-medium uppercase tracking-[0.25em] text-[#C93663]">
+                        Sold out
+                      </span>
+                    </div>
+                  )}
                   <div className="absolute inset-x-0 bottom-0 translate-y-full bg-[#79163F]/90 py-3 text-center text-xs font-medium uppercase tracking-[0.2em] text-white transition-transform duration-300 group-hover:translate-y-0">
                     View Product
                   </div>
@@ -110,6 +118,12 @@ const BrandProducts = () => {
                   </p>
                   <p className="mt-4 font-medium tracking-wide text-[#C93663]">
                     {formatPrice(product.price)}
+                    {product.stock_quantity > 0 && (
+                      <StockBadge
+                        stock={product.stock_quantity}
+                        className="mt-2 block"
+                      />
+                    )}
                   </p>
                   <Link
                     to={`/products/${product.product_id}`}
