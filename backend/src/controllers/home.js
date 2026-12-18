@@ -94,8 +94,4 @@ const getCategoryProducts = async (req, res) => {
   }
 };
 
-const invalidateHomeCache = () => {
-  cache.clear();
-};
-
-export { getBestSellers, getNewestProducts, getBudgetPicks, getCategoryProducts ,invalidateHomeCache};
+export { getBestSellers, getNewestProducts, getBudgetPicks, getCategoryProducts };
