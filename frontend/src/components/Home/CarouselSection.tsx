@@ -5,6 +5,7 @@ import type Product from "../../Entities/Product";
 import useInView from "../../hooks/Home/useInView";
 import HomeProductCard from "./HomeProductCard";
 import CardSkeleton from "../Skeletons/CardSkeleton";
+import ms from "ms";
 
 interface Props {
   eyebrow: string;
@@ -33,9 +34,14 @@ const CarouselSection = ({
     queryKey,
     queryFn,
     enabled: inView,
-    staleTime: 1000 * 60 * 5,
-    refetchOnWindowFocus: false,
+    staleTime: ms("1m"),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
+
+  useEffect(() => {
+    console.log(`${title} - React Query data:`, data);
+  }, [data, title]);
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [edge, setEdge] = useState({ start: true, end: false });

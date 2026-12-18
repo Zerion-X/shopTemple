@@ -20,13 +20,19 @@ const useCheckout = () => {
       }
     },
     onSuccess: ({ orderId, paymentUrl }) => {
-      if (paymentUrl) {
+
+    queryClient.invalidateQueries({ queryKey: ["products"] });
+
+    if (paymentUrl) {
         window.location.assign(paymentUrl);
         return;
-      }
+    }
 
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
-      navigate(`/orders/${orderId}`);
+    queryClient.invalidateQueries({ queryKey: ["cart"] }); 
+    navigate(`/orders/${orderId}`);
+    },
+    onError: () => {
+    queryClient.invalidateQueries({ queryKey: ["products"] });
     },
   });
 };
