@@ -26,6 +26,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.3.0",
     "mysql2": "^3.24.2",
+    "node-cron": "^4.6.0",
     "resend": "^6.26.0",
     "string-random": "^1.0.0",
     "winston": "^3.19.0"
