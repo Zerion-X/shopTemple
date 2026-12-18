@@ -6,7 +6,7 @@ import app from "./app.js";
 
 import { connectDB } from "./lib/db.js";
 import { log } from "./setups/loggin.js";
-
+import { startPaymentRecovery } from "./jobs/paymentRecovery.js";
 const _dirname = path.resolve();
 
 log();
@@ -26,4 +26,5 @@ const port = process.env.PORT || 3000;
 const server = app.listen(port, () => {
     winston.info(`listening on port ${port} ...`);
     connectDB();
+    startPaymentRecovery();
 });

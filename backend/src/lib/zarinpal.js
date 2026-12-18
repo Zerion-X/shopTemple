@@ -102,3 +102,66 @@ export const verifyPayment = async ({ amount, authority }) => {
         raw: json
     };
 };
+
+
+export const getUnverifiedPayments = async () => {
+    const merchantId = process.env.ZARINPAL_MERCHANT_ID;
+
+    if (!merchantId) {
+        throw new ZarinpalError("ZARINPAL_MERCHANT_ID is not set");
+    }
+
+    let json;
+
+    try {
+        const response = await fetch(
+            `${apiBase()}/pg/v4/payment/unVerified.json`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json"
+                },
+                body: JSON.stringify({
+                    merchant_id: merchantId
+                }),
+                signal: AbortSignal.timeout(API_TIMEOUT_MS)
+            }
+        );
+
+        json = await response.json();
+
+        if (!response.ok) {
+            throw new ZarinpalError("Unverified payments request failed", {
+                code: json?.errors?.code ?? null,
+                raw: json
+            });
+        }
+    } catch (err) {
+        if (err instanceof ZarinpalError) {
+            throw err;
+        }
+
+        throw new ZarinpalError("Could not reach Zarinpal", {
+            raw: { error: err.message }
+        });
+    }
+
+    const data = json?.data;
+
+    if (!data || !Array.isArray(data.authorities)) {
+        throw new ZarinpalError(
+            json?.errors?.message || "Invalid unverified payments response",
+            {
+                code: json?.errors?.code ?? data?.code ?? null,
+                raw: json
+            }
+        );
+    }
+
+    return {
+        payments: data.authorities,
+        raw: json
+    };
+};
+

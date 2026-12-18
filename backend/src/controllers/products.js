@@ -1,5 +1,5 @@
 import { pool } from "../lib/db.js";
-import { invalidateHomeCache } from "./home.js";
+import { invalidateHomeCache } from "../utils/homeCache.js";
 
 async function getProducts() {
   const [products] = await pool.execute(`
