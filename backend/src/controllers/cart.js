@@ -12,6 +12,7 @@ async function getCartByUserId(userId) {
         p.name,
         p.description,
         p.price,
+        p.stock_quantity,
         p.image_url
       FROM carts c
       LEFT JOIN cart_items ci
@@ -38,6 +39,7 @@ async function getCartByUserId(userId) {
       name: row.name,
       description: row.description,
       price: row.price,
+      stock_quantity: row.stock_quantity,
       image_url: row.image_url,
       quantity: row.quantity
     }));
@@ -47,6 +49,30 @@ async function getCartByUserId(userId) {
     updated_at: rows[0].updated_at,
     items
   };
+}
+
+async function getProductStock(productId) {
+  const [rows] = await pool.execute(
+    "SELECT stock_quantity FROM products WHERE product_id = ?",
+    [productId]
+  );
+
+  return rows.length > 0 ? rows[0].stock_quantity : null;
+}
+
+async function getCartItemQuantity(userId, productId) {
+  const [rows] = await pool.execute(
+    `
+      SELECT ci.quantity
+      FROM cart_items ci
+      JOIN carts c
+        ON ci.cart_id = c.cart_id
+      WHERE c.user_id = ? AND ci.product_id = ?
+    `,
+    [userId, productId]
+  );
+
+  return rows.length > 0 ? rows[0].quantity : 0;
 }
 
 async function validateProductId(productId) {
@@ -166,5 +192,7 @@ export {
   updateCartItem,
   deleteCartItem,
   clearCart,
-  touchCart
+  touchCart,
+  getCartItemQuantity,
+  getProductStock
 };

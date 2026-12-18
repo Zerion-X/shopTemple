@@ -5,15 +5,17 @@ import { auth } from "../middleware/auth.js";
 import arcjetProtect from "../middleware/arcjet.js";
 import {
   getCartByUserId,
-  validateProductId,
   getOrCreateCart,
   addCartItem,
-  checkCartItem,
+  getProductStock,
+  getCartItemQuantity,
   updateCartItem,
   deleteCartItem,
   clearCart,
   touchCart
 } from "../controllers/cart.js";
+
+const MAX_CART_QUANTITY = 100;
 
 const router = express.Router();
 
@@ -29,12 +31,34 @@ router.post("/items", arcjetProtect, auth, async (req, res) => {
   const { error } = validateAddItem(req.body);
 
   if (error)  return res.status(400).json({ error: error.details[0].message });
-  
+
   const { product_id, quantity = 1 } = req.body;
   const userId = req.user.user_id;
 
-  if (!(await validateProductId(product_id)))  return res.status(404).json({ error: "Product not found" });
-  
+  const available = await getProductStock(product_id);
+
+  if (available === null)  return res.status(404).json({ error: "Product not found" });
+
+  const inCart = await getCartItemQuantity(userId, product_id);
+  const finalQuantity = inCart + quantity;
+
+  if (finalQuantity > available) {
+    const message =
+      available === 0
+        ? "This product is out of stock!"
+        : inCart > 0
+          ? `Only ${available} left in stock, and you already have ${inCart} in your cart!`
+          : `Only ${available} left in stock!`;
+
+    return res.status(409).json({ error: message, available });
+  }
+
+  if (finalQuantity > MAX_CART_QUANTITY) {
+    return res
+      .status(400)
+      .json({ error: `You can order at most ${MAX_CART_QUANTITY} of one product` });
+  }
+
   const cartId = await getOrCreateCart(userId);
 
   await addCartItem(cartId, product_id, quantity);
@@ -52,15 +76,33 @@ router.patch("/items/:product_id", arcjetProtect, auth, async (req, res) => {
   const { error: idError } = validateProductParam(productId);
 
   if (idError)  return res.status(400).json({ error: "Invalid product_id" });
-  
+
   const { error } = validateQuantity(req.body);
 
   if (error) return res.status(400).json({ error: error.details[0].message });
-  
+
   const { quantity } = req.body;
 
-  if (!(await checkCartItem(userId, productId)))  return res.status(404).json({ error: "Cart item not found" });
-  
+  const inCart = await getCartItemQuantity(userId, productId);
+
+  if (inCart === 0)  return res.status(404).json({ error: "Cart item not found" });
+
+  if (quantity > inCart) {
+    const available = await getProductStock(productId);
+
+    if (available === null)  return res.status(404).json({ error: "Product not found" });
+
+    if (quantity > available) {
+      return res.status(409).json({
+        error:
+          available === 0
+            ? "This product is out of stock!"
+            : `Only ${available} left in stock!`,
+        available
+      });
+    }
+  }
+
   await updateCartItem(userId, productId, quantity);
   await touchCart(userId);
 
