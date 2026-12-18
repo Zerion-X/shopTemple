@@ -1,20 +1,9 @@
 import { pool } from "../lib/db.js";
-
+import { withCache } from "../utils/homeCache.js";
 const BUDGET_MAX = 25000000;
 
-const cache = new Map();
-const withCache = async (key, ttlMs, fetcher) => {
-  const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.data;
-
-  const data = await fetcher();
-  if (cache.size > 200) cache.clear();
-  cache.set(key, { data, expires: Date.now() + ttlMs });
-  return data;
-};
-
 const sendCached = (res, products) => {
-  res.set("Cache-Control", "public, max-age=60");
+  res.set("Cache-Control", "no-store");
   return res.status(200).json(products);
 };
 
@@ -22,7 +11,7 @@ const getBestSellers = async (req, res) => {
   try {
     const products = await withCache("best-sellers", 5 * 60 * 1000, async () => {
       const [rows] = await pool.execute(
-        `SELECT p.product_id, p.name, p.description, p.price, p.image_url,
+        `SELECT p.product_id, p.name, p.description, p.price,p.stock_quantity, p.image_url,
                 SUM(oi.quantity) AS total_sold
          FROM order_items oi
          JOIN orders o ON oi.order_id = o.order_id
@@ -45,7 +34,7 @@ const getNewestProducts = async (req, res) => {
   try {
     const products = await withCache("newest", 2 * 60 * 1000, async () => {
       const [rows] = await pool.execute(
-        `SELECT product_id, name, description, price, image_url
+        `SELECT product_id, name, description, price,stock_quantity, image_url
          FROM products
          ORDER BY product_id DESC
          LIMIT 12`
@@ -63,7 +52,7 @@ const getBudgetPicks = async (req, res) => {
   try {
     const products = await withCache("budget", 5 * 60 * 1000, async () => {
       const [rows] = await pool.execute(
-        `SELECT product_id, name, description, price, image_url
+        `SELECT product_id, name, description, price,stock_quantity, image_url
          FROM products
          WHERE price <= ?
          ORDER BY product_id DESC
@@ -89,7 +78,7 @@ const getCategoryProducts = async (req, res) => {
   try {
     const products = await withCache(`category-${categoryId}`, 2 * 60 * 1000, async () => {
       const [rows] = await pool.execute(
-        `SELECT product_id, name, description, price, image_url
+        `SELECT product_id, name, description, price,stock_quantity, image_url
          FROM products
          WHERE category_id = ?
          ORDER BY product_id DESC
@@ -105,4 +94,8 @@ const getCategoryProducts = async (req, res) => {
   }
 };
 
-export { getBestSellers, getNewestProducts, getBudgetPicks, getCategoryProducts };
+const invalidateHomeCache = () => {
+  cache.clear();
+};
+
+export { getBestSellers, getNewestProducts, getBudgetPicks, getCategoryProducts ,invalidateHomeCache};

@@ -1,4 +1,5 @@
 import { pool } from "../lib/db.js";
+import { invalidateHomeCache } from "./home.js";
 
 async function getProducts() {
   const [products] = await pool.execute(`
@@ -99,6 +100,7 @@ async function updateProductbyId(
       productId,
     ],
   );
+  invalidateHomeCache();
 }
 
 async function selectProductbyId(productId) {
@@ -115,6 +117,7 @@ async function updateProducts(setClause, values) {
     `UPDATE products SET ${setClause} WHERE product_id = ?`,
     values,
   );
+  invalidateHomeCache();
 }
 
 async function selectImagePublicId(productId) {
@@ -204,6 +207,7 @@ async function getProductsById(product_id) {
             name,
             description,
             price,
+            stock_quantity,
             created_at, 
             brand_id,
             category_id,

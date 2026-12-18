@@ -1,5 +1,5 @@
 import { pool } from "../lib/db.js";
-
+import { invalidateHomeCache } from "../utils/homeCache.js";
 const createOrderFromCart = async (req, res) => {
   const userId = req.user.user_id;
   const { shipping_address } = req.body;
@@ -93,6 +93,8 @@ const createOrderFromCart = async (req, res) => {
     );
 
     await connection.commit();
+
+    invalidateHomeCache();
 
     return res.status(201).json({
       message: "Order registered successfully.",
@@ -300,6 +302,8 @@ const updateOrderStatus = async (req, res) => {
     }
 
     await connection.commit();
+
+    invalidateHomeCache();
 
     return res.status(200).json({
       message:
